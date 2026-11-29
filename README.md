@@ -60,9 +60,9 @@ four-step process described below.
 
 ## Adopting the AI policy in a repository
 
-The examples below use the `v1.0.0` release tag. They work once that tag has
-been published; before then, use the fork instructions under
-[Testing changes before a tag](#testing-changes-before-a-tag).
+The examples below use `main` for the shared tooling while the AI policy is
+under development. To test changes that have not yet been merged to `main`,
+see [Testing changes in a fork](#testing-changes-in-a-fork).
 
 ### 1. Add the pre-commit hooks
 
@@ -73,7 +73,7 @@ block:
 default_install_hook_types: [pre-commit, commit-msg]
 repos:
   - repo: https://github.com/hyperspy/.github
-    rev: v1.0.0
+    rev: main
     hooks:
       - id: check-ai-co-author
 ```
@@ -81,6 +81,12 @@ repos:
 The `check-ai-co-author` hook ships from this repository's
 `.pre-commit-hooks.yaml` and runs at the `commit-msg` stage. It rejects commits
 that carry a prohibited AI `Co-authored-by:` trailer.
+
+`pre-commit` does not support moving refs for automatic updates: it caches the
+hook at installation, so `rev: main` does not update by itself. To refresh it,
+run `pre-commit clean` and reinstall the hooks; this clears all cached
+pre-commit repositories. See
+[pre-commit's guidance on latest versions](https://pre-commit.com/#using-the-latest-version-for-a-repository).
 
 Install the hooks in the consumer repository before the first commit:
 
@@ -119,19 +125,18 @@ permissions:
   contents: read
 jobs:
   compliance:
-    uses: hyperspy/.github/.github/workflows/compliance.yml@v1.0.0
+    uses: hyperspy/.github/.github/workflows/compliance.yml@main
     with:
       tooling_ref: main
       source_dirs: <package dir>   # omit to derive from [tool.towncrier]
 ```
 
 The `uses:` ref selects the reusable workflow; `tooling_repo` and
-`tooling_ref` separately select the scripts and policy it checks out. While
-the policy is under development, these examples use `main` for `tooling_ref`
-to pick up the latest policy and scripts, even though the workflow is pinned
-to a release tag. For a repository without package source or towncrier
-settings, set `check_changelog: false` or configure the appropriate source and
-changelog directories.
+`tooling_ref` separately select the scripts and policy it checks out. These
+examples use `main` for both while the policy is under development. For a
+repository without package source or towncrier settings, set
+`check_changelog: false` or configure the appropriate source and changelog
+directories.
 
 ### 3. Keep the pinned policy block synchronized
 
@@ -151,7 +156,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   update-policy:
-    uses: hyperspy/.github/.github/workflows/update-ai-policy.yml@v1.0.0
+    uses: hyperspy/.github/.github/workflows/update-ai-policy.yml@main
     with:
       tooling_ref: main
 ```
@@ -224,11 +229,11 @@ The policy-update workflow accepts the same `tooling_repo`, `tooling_ref`, and
 | `policy_branch`      | string  | `ai-policy-update` | Fixed branch used for policy update pull requests. |
 | `policy_pr_title`    | string  | `Update pinned AI policy block` | Title for the policy update pull request. |
 
-## Testing changes before a tag
+## Testing changes in a fork
 
-The workflow can be exercised against a fork before any tag is published.
-Point both `uses:` and the tooling inputs at the fork and branch in the
-consumer's caller:
+The workflows can be exercised against a fork before changes are merged to
+`main`. Point both `uses:` and the tooling inputs at the fork and branch in
+the consumer's caller:
 
 ```yaml
 jobs:
@@ -241,19 +246,9 @@ jobs:
 
 When testing policy updates, point the scheduled caller's `uses:` to the
 fork's `update-ai-policy.yml` at the same branch, and apply the same tooling
-inputs. Point the pre-commit `repo:` at the fork and pin `rev:` to a full
-commit SHA from that branch; bump the SHA when testing a newer commit.
-
-## Versioning
-
-- Release tags use the form `vX.Y.Z`. The examples pin `v1.0.0` rather than
-  relying on a floating major-version tag.
-- When adopting a newer release, update the hook `rev:` and workflow `uses:`
-  refs. `tooling_ref` tracks `main` for now; if you pin it to a release tag or
-  commit, use the same ref in both callers and refresh the policy block when
-  it changes.
-- If enabled, pre-commit.ci can propose hook revision updates; workflow refs
-  and policy pins still need to be kept in sync.
+inputs. For hook testing, point the pre-commit `repo:` at the fork and set
+`rev:` to the branch being tested; the cache behaviour described above still
+applies.
 
 ## Developing
 

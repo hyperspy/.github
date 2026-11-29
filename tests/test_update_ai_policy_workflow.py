@@ -139,7 +139,7 @@ def test_policy_update_schedule_calls_updater() -> None:
     text = SCHEDULE.read_text(encoding="utf-8")
 
     assert 'cron: "17 3 * * *"' in text
-    assert "uses: hyperspy/.github/.github/workflows/update-ai-policy.yml@" in text
+    assert "uses: hyperspy/.github/.github/workflows/update-ai-policy.yml@main" in text
     assert "contents: write" in text
     assert "pull-requests: write" in text
     assert "tooling_ref: main" in text
