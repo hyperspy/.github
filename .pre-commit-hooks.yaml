@@ -1,8 +1,8 @@
 - id: check-ai-co-author
   name: Block Co-authored-by AI trailers
   description: "Rejects Co-authored-by trailers naming AI tools; use Assisted-by: <tool>:<model>."
-  entry: scripts/check-ai-co-author.py
-  language: script
+  entry: check-ai-co-author
+  language: python
   stages: [commit-msg]
   always_run: true
   pass_filenames: true
