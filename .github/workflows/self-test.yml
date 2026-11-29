@@ -57,7 +57,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          temp_dir="$(mktemp -d)"
+          # pre-commit try-repo requires the consumer and source on the same Windows drive.
+          workspace_parent="$(cd "$GITHUB_WORKSPACE/.." && pwd -P)"
+          temp_dir="$(mktemp -d "$workspace_parent/hyperspy-hook-test-XXXXXX")"
           trap 'rm -rf "$temp_dir"' EXIT
           git init -q "$temp_dir/consumer"
           git -C "$temp_dir/consumer" -c user.name=Test -c user.email=test@example.org commit -q --allow-empty -m base
