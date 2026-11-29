@@ -28,16 +28,19 @@ disagree, this file wins.
 
 ## Enforcement (shared tooling in this repository)
 
-- pre-commit hooks (`.pre-commit-hooks.yaml`): `check-ai-co-author` (commit-msg stage) and
-  `check-agents-policy` (keeps the pinned block below in sync).
+- The `check-ai-co-author` pre-commit hook (`.pre-commit-hooks.yaml`) runs at the
+  commit-msg stage.
+- `scripts/check-agents-policy.py` checks and can refresh the pinned block below.
 - Reusable workflow `.github/workflows/compliance.yml` with jobs `ai-trailers`, `changelog`
   and `agents-policy`.
+- Reusable workflow `.github/workflows/update-ai-policy.yml` opens pull requests to refresh
+  the pinned block.
 - Adoption instructions: see [README.md](README.md).
 
 ## Pinned block for AGENTS.md
 
 Repositories embed the block below verbatim in the MANUAL section of their root `AGENTS.md`;
-the `check-agents-policy` hook inserts and updates it. Never edit it in a repository - change
+the `check-agents-policy.py` script inserts and updates it. Never edit it in a repository - change
 it here.
 
 <!-- hyperspy-ai-policy:begin -->

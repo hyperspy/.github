@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hyperspy-ai-policy-hook"
+version = "0.0.0"
+requires-python = ">=3.10"
+
+[project.scripts]
+check-ai-co-author = "hyperspy_ai_co_author:main"
+
+[tool.setuptools]
+package-dir = {"" = "scripts"}
+py-modules = ["hyperspy_ai_co_author", "hyperspy_ai_patterns"]

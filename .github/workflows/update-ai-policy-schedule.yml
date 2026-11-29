@@ -16,6 +16,6 @@ concurrency:
 
 jobs:
   update-policy:
-    uses: hyperspy/.github/.github/workflows/compliance.yml@main
+    uses: hyperspy/.github/.github/workflows/update-ai-policy.yml@main
     with:
-      update_policy: true
+      tooling_ref: main

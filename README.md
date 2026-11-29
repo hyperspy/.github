@@ -19,10 +19,12 @@ four-step process described below.
 - `download_exspy_GOS.yml` - downloads the eXSpy GOS test data artefacts.
 - `download_rsciio_test_data.yml` - downloads the RosettaSciIO test data
   artefacts.
-- `release_pure_python.yml` - publishes a pure-Python release to PyPI (cannot
-  be reused as a composite workflow because of trusted-publisher constraints).
+- `release_pure_python.yml` - builds and publishes a pure-Python release. PyPI
+  trusted publishing does not currently support publishing from a reusable
+  workflow; put the publishing job in the consumer's top-level workflow when
+  using trusted publishing.
 
-### Composite actions (under `.github/`)
+### Composite actions (under `.github/actions/`)
 
 - `create-github-release/` - creates a GitHub release from a tag.
 - `download-artifact/` - downloads a workflow run artefact.
@@ -47,29 +49,31 @@ four-step process described below.
 - `.pre-commit-hooks.yaml` - the manifest that publishes the
   `check-ai-co-author` hook to consumers that add this
   repository to their `repos:` list.
-- `.github/workflows/compliance.yml` - reusable workflow for compliance checks
-  and opt-in AI-policy updates. Normal jobs are `ai-trailers`, `changelog`,
-  and `agents-policy`; `ai-policy-update` runs only when explicitly enabled.
+- `.github/workflows/compliance.yml` - read-only reusable workflow with the
+  `ai-trailers`, `changelog`, and `agents-policy` checks.
+- `.github/workflows/update-ai-policy.yml` - separate reusable workflow that
+  updates the policy pin and opens or updates a pull request.
 - `.github/workflows/update-ai-policy-schedule.yml` - daily caller for this
   repository's policy updates.
-- `.github/workflows/self-test.yml` - runs the test suite and an end-to-end
-  smoke of the hooks and CI scripts on every pull request to this repository.
+- `.github/workflows/self-test.yml` - runs the test suite and smoke checks for
+  the policy pin, trailer scanner and commit-msg hook on every pull request.
 
 ## Adopting the AI policy in a repository
 
-The shared tooling is one repository, one hook list, and one workflow caller.
-Adopting it in any HyperSpy organisation repository is a four-step recipe.
+The examples below use `main` for the shared tooling while the AI policy is
+under development. To test changes that have not yet been merged to `main`,
+see [Testing changes in a fork](#testing-changes-in-a-fork).
 
 ### 1. Add the pre-commit hooks
 
 Add (or extend) the consumer's `.pre-commit-config.yaml` with the following
-block, pinned to the first stable tag:
+block:
 
 ```yaml
 default_install_hook_types: [pre-commit, commit-msg]
 repos:
   - repo: https://github.com/hyperspy/.github
-    rev: v1.0.0
+    rev: main
     hooks:
       - id: check-ai-co-author
 ```
@@ -77,6 +81,35 @@ repos:
 The `check-ai-co-author` hook ships from this repository's
 `.pre-commit-hooks.yaml` and runs at the `commit-msg` stage. It rejects commits
 that carry a prohibited AI `Co-authored-by:` trailer.
+
+`pre-commit` does not support moving refs for automatic updates: it caches the
+hook at installation, so `rev: main` does not update by itself. To refresh it,
+run `pre-commit clean` and reinstall the hooks; this clears all cached
+pre-commit repositories. See
+[pre-commit's guidance on latest versions](https://pre-commit.com/#using-the-latest-version-for-a-repository).
+
+Install the hooks in the consumer repository before the first commit:
+
+```bash
+pre-commit install --install-hooks
+```
+
+Create a root `AGENTS.md` if the repository does not already have one. Insert
+the entire sentinel-delimited block from [AI-POLICY.md](AI-POLICY.md) at the
+same tooling ref used below, including both sentinel lines. Put it below the
+MANUAL marker if the file has one. Alternatively, from the consumer
+repository, run the script in a local checkout of the shared tooling:
+
+```bash
+python /path/to/shared-tooling/scripts/check-agents-policy.py --fix AGENTS.md
+python /path/to/shared-tooling/scripts/check-agents-policy.py AGENTS.md
+```
+
+Replace `/path/to/shared-tooling` with the checkout path. Use Python 3 from
+your active environment; on systems that name the command `python3`, use that
+instead. The target file must already exist. The first command returns exit
+code 1 when it changes the file; the second checks that the result matches the
+policy in the tooling checkout.
 
 ### 2. Add the compliance workflow caller
 
@@ -88,16 +121,22 @@ on:
   pull_request:
   push:
     branches-ignore: ['dependabot/**', 'pre-commit-ci-update-config']
+permissions:
+  contents: read
 jobs:
   compliance:
-    uses: hyperspy/.github/.github/workflows/compliance.yml@v1
+    uses: hyperspy/.github/.github/workflows/compliance.yml@main
     with:
+      tooling_ref: main
       source_dirs: <package dir>   # omit to derive from [tool.towncrier]
 ```
 
-The workflow checks out this repository at the floating `v1` tag (configurable
-via the `tooling_repo` / `tooling_ref` inputs, see below), so a consumer
-update is a one-line bump of the `uses:` reference.
+The `uses:` ref selects the reusable workflow; `tooling_repo` and
+`tooling_ref` separately select the scripts and policy it checks out. These
+examples use `main` for both while the policy is under development. For a
+repository without package source or towncrier settings, set
+`check_changelog: false` or configure the appropriate source and changelog
+directories.
 
 ### 3. Keep the pinned policy block synchronized
 
@@ -117,82 +156,99 @@ concurrency:
   cancel-in-progress: false
 jobs:
   update-policy:
-    uses: hyperspy/.github/.github/workflows/compliance.yml@v1
+    uses: hyperspy/.github/.github/workflows/update-ai-policy.yml@main
     with:
-      update_policy: true
+      tooling_ref: main
 ```
 
-The existing `compliance.yml` reusable workflow is kept as the only
-implementation workflow. The schedule caller passes `update_policy: true` to
-enable the opt-in policy-update job and grants write permissions only to that
-job chain. Normal pull-request and push callers remain read-only.
+The scheduled caller invokes the separate `update-ai-policy.yml` workflow and
+grants write permissions to that job chain. The compliance workflow needs
+only read access. If your scheduled caller previously invoked `compliance.yml`
+with `update_policy: true`, switch its `uses:` reference to
+`update-ai-policy.yml` and remove that input.
 
 The policy update uses a fixed `ai-policy-update` branch and opens or updates
-a ready-to-review pull request containing only `AGENTS.md` changes. No direct commit is
-made to `main`.
+a ready-to-review pull request containing only `AGENTS.md` changes. It does
+not commit directly to the default branch. The target `AGENTS.md` must already
+exist. Both callers should use the same `tooling_repo`, `tooling_ref`, and
+`agents_file`, so the normal policy check validates the version and target
+used by the updater. With `tooling_ref: main`, both use the latest policy and
+scripts on each run. The schedule checks daily at 03:17 UTC; use
+`workflow_dispatch` to check sooner. The update takes effect in the consumer
+repository when its policy pull request is merged, and the compliance check
+can report a stale block in the meantime.
 
-The workflow also accepts `policy_branch` and `policy_pr_title` inputs.
-GITHUB_TOKEN-created pull requests may require workflow approval before CI runs;
-use a GitHub App installation token or fine-grained PAT if PR workflows must
-run without approval.
+The workflow also accepts `policy_branch` and `policy_pr_title` inputs. The
+pull-request action uses the repository's `GITHUB_TOKEN` by default, so no
+additional token or repository secret is needed. The caller and update job
+need `contents: write` and `pull-requests: write`, as shown above, and the
+repository's [Actions settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#preventing-github-actions-from-creating-or-approving-pull-requests)
+must allow GitHub Actions to create pull requests. GitHub requires a user
+with write access to approve the resulting `pull_request` workflow runs before
+they start; see [events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request).
 
 ### 4. Require the status checks
 
-In the consumer repository's branch protection settings, mark the three
-required status checks:
+In the consumer repository's branch protection settings, mark the enabled
+status checks as required:
 
 - `compliance / ai-trailers`
 - `compliance / changelog`
 - `compliance / agents-policy`
 
-Each job id becomes a required check automatically because the shared
-workflow does not set a `name:` on its jobs.
+These names use the caller job id (`compliance`) and the shared workflow job
+ids. GitHub does not make them required automatically. The changelog check
+runs on pull requests only; the trailer check fails pull requests but reports
+push violations as warnings.
 
 ## Workflow inputs
 
-The shared `compliance.yml` workflow accepts the following inputs. They are
-forwarded to the second `actions/checkout@v4` step that fetches this
-repository at the chosen ref.
+### `compliance.yml`
+
+`tooling_repo` and `tooling_ref` select the checkout containing the shared
+scripts and policy; the other inputs control the compliance checks.
 
 | Input                | Type    | Default            | Description |
 | -------------------- | ------- | ------------------ | ----------- |
 | `tooling_repo`       | string  | `hyperspy/.github` | Repository holding the shared compliance scripts and `AI-POLICY.md`. |
-| `tooling_ref`        | string  | `v1`               | Git ref of `tooling_repo` to use (tag, branch, or commit SHA). |
+| `tooling_ref`        | string  | `main`             | Git ref of `tooling_repo` to use (tag, branch, or commit SHA). |
 | `pyproject`          | string  | `pyproject.toml`   | Path to the `pyproject.toml` used to derive towncrier settings. |
 | `source_dirs`        | string  | `''`               | Space-separated source directories whose `.py` changes require a changelog fragment. Empty = derive from `[tool.towncrier]`. |
 | `changelog_dir`      | string  | `''`               | Changelog fragment directory. Empty = derive from `[tool.towncrier].directory`. |
 | `check_changelog`    | boolean | `true`             | Run the `changelog` job. |
 | `check_agents_policy`| boolean | `true`             | Run the `agents-policy` job. |
 | `agents_file`        | string  | `AGENTS.md`        | Root `AGENTS.md` that must carry the pinned policy block. |
-| `update_policy`      | boolean | `false`            | Run only the policy-update job instead of normal compliance jobs. |
+
+### `update-ai-policy.yml`
+
+The policy-update workflow accepts the same `tooling_repo`, `tooling_ref`, and
+`agents_file` inputs and defaults as the compliance workflow, plus:
+
+| Input                | Type    | Default            | Description |
+| -------------------- | ------- | ------------------ | ----------- |
 | `policy_branch`      | string  | `ai-policy-update` | Fixed branch used for policy update pull requests. |
 | `policy_pr_title`    | string  | `Update pinned AI policy block` | Title for the policy update pull request. |
 
-## Testing changes before a tag
+## Testing changes in a fork
 
-The workflow can be exercised against a fork before any tag is published. In
-a consumer's `compliance.yml`, override the two inputs so they point at the
-fork:
+The workflows can be exercised against a fork before changes are merged to
+`main`. Point both `uses:` and the tooling inputs at the fork and branch in
+the consumer's caller:
 
 ```yaml
-with:
-  tooling_repo: <org>/<fork-of-dot-github>
-  tooling_ref: <branch-on-fork>
+jobs:
+  compliance:
+    uses: <org>/<fork-of-dot-github>/.github/workflows/compliance.yml@<branch-on-fork>
+    with:
+      tooling_repo: <org>/<fork-of-dot-github>
+      tooling_ref: <branch-on-fork>
 ```
 
-While iterating, pin the pre-commit `rev:` to a full commit SHA from the fork
-branch instead of a tag, so each consumer update lands immediately when the
-SHA is bumped.
-
-## Versioning
-
-- This repository follows semver: tags have the form `vX.Y.Z`.
-- The floating tag `v1` is moved forward on every compatible (non-breaking)
-  release. Consumers that pin `v1` (the recommended choice for the shared
-  workflow `uses:` reference) pick up new minor and patch releases
-  automatically.
-- The pre-commit.ci autoupdate follows the new tag. Consumers that pin
-  `rev: vX.Y.Z` instead of `v1` should re-vendor on each minor bump.
+When testing policy updates, point the scheduled caller's `uses:` to the
+fork's `update-ai-policy.yml` at the same branch, and apply the same tooling
+inputs. For hook testing, point the pre-commit `repo:` at the fork and set
+`rev:` to the branch being tested; the cache behaviour described above still
+applies.
 
 ## Developing
 
@@ -204,8 +260,7 @@ pre-commit install --install-hooks
 
 The Python tooling is exercised by:
 
-- `pytest tests/` - the unit tests for the four scripts in `scripts/`.
-- `pre-commit run --all-files` - the same checks that run on every pull
-  request.
-- The `.github/workflows/self-test.yml` workflow - an end-to-end smoke of
-  the hooks and CI scripts on this repository.
+- `python -m pytest -q tests` - the Python test suite.
+- `pre-commit run --all-files` - the configured pre-commit-stage checks.
+- `.github/workflows/self-test.yml` - pytest, Ruff and smoke tests for the
+  hooks and CI scripts on this repository's pushes and pull requests.
