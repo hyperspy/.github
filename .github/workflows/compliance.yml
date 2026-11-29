@@ -10,7 +10,7 @@ on:
       tooling_ref:
         description: Git ref of tooling_repo to use (tag, branch or SHA)
         type: string
-        default: v1.0.0
+        default: main
       pyproject:
         description: Path to pyproject.toml used to derive towncrier settings
         type: string

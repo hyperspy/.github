@@ -10,7 +10,7 @@ on:
       tooling_ref:
         description: Git ref of tooling_repo to use (tag, branch or SHA)
         type: string
-        default: v1.0.0
+        default: main
       agents_file:
         description: Root AGENTS.md that must carry the pinned policy block
         type: string

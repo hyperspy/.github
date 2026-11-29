@@ -121,16 +121,17 @@ jobs:
   compliance:
     uses: hyperspy/.github/.github/workflows/compliance.yml@v1.0.0
     with:
-      tooling_ref: v1.0.0
+      tooling_ref: main
       source_dirs: <package dir>   # omit to derive from [tool.towncrier]
 ```
 
 The `uses:` ref selects the reusable workflow; `tooling_repo` and
-`tooling_ref` separately select the scripts and policy it checks out. Keep
-these refs aligned unless you intentionally want different versions. For a
-repository without package source or towncrier settings, set
-`check_changelog: false` or configure the appropriate source and changelog
-directories.
+`tooling_ref` separately select the scripts and policy it checks out. While
+the policy is under development, these examples use `main` for `tooling_ref`
+to pick up the latest policy and scripts, even though the workflow is pinned
+to a release tag. For a repository without package source or towncrier
+settings, set `check_changelog: false` or configure the appropriate source and
+changelog directories.
 
 ### 3. Keep the pinned policy block synchronized
 
@@ -152,7 +153,7 @@ jobs:
   update-policy:
     uses: hyperspy/.github/.github/workflows/update-ai-policy.yml@v1.0.0
     with:
-      tooling_ref: v1.0.0
+      tooling_ref: main
 ```
 
 The scheduled caller invokes the separate `update-ai-policy.yml` workflow and
@@ -166,9 +167,11 @@ a ready-to-review pull request containing only `AGENTS.md` changes. It does
 not commit directly to the default branch. The target `AGENTS.md` must already
 exist. Both callers should use the same `tooling_repo`, `tooling_ref`, and
 `agents_file`, so the normal policy check validates the version and target
-used by the updater.
-With a fixed tag, the schedule checks against that tag until you update the
-refs; it does not automatically follow changes on `main`.
+used by the updater. With `tooling_ref: main`, both use the latest policy and
+scripts on each run. The schedule checks daily at 03:17 UTC; use
+`workflow_dispatch` to check sooner. The update takes effect in the consumer
+repository when its policy pull request is merged, and the compliance check
+can report a stale block in the meantime.
 
 The workflow also accepts `policy_branch` and `policy_pr_title` inputs. The
 pull-request action uses the repository's `GITHUB_TOKEN` by default, so no
@@ -203,7 +206,7 @@ scripts and policy; the other inputs control the compliance checks.
 | Input                | Type    | Default            | Description |
 | -------------------- | ------- | ------------------ | ----------- |
 | `tooling_repo`       | string  | `hyperspy/.github` | Repository holding the shared compliance scripts and `AI-POLICY.md`. |
-| `tooling_ref`        | string  | `v1.0.0`           | Git ref of `tooling_repo` to use (tag, branch, or commit SHA). |
+| `tooling_ref`        | string  | `main`             | Git ref of `tooling_repo` to use (tag, branch, or commit SHA). |
 | `pyproject`          | string  | `pyproject.toml`   | Path to the `pyproject.toml` used to derive towncrier settings. |
 | `source_dirs`        | string  | `''`               | Space-separated source directories whose `.py` changes require a changelog fragment. Empty = derive from `[tool.towncrier]`. |
 | `changelog_dir`      | string  | `''`               | Changelog fragment directory. Empty = derive from `[tool.towncrier].directory`. |
@@ -245,9 +248,10 @@ commit SHA from that branch; bump the SHA when testing a newer commit.
 
 - Release tags use the form `vX.Y.Z`. The examples pin `v1.0.0` rather than
   relying on a floating major-version tag.
-- When adopting a newer release, update the hook `rev:`, the workflow `uses:`
-  refs and the `tooling_ref` inputs in both callers. If the policy block has
-  changed, refresh it in the same pull request so the policy check can pass.
+- When adopting a newer release, update the hook `rev:` and workflow `uses:`
+  refs. `tooling_ref` tracks `main` for now; if you pin it to a release tag or
+  commit, use the same ref in both callers and refresh the policy block when
+  it changes.
 - If enabled, pre-commit.ci can propose hook revision updates; workflow refs
   and policy pins still need to be kept in sync.
 

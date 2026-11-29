@@ -103,6 +103,14 @@ def test_refresh_step_rejects_an_unsuccessful_fix(tmp_path, refresh_step):
     assert target.read_text(encoding="utf-8") == "# Existing instructions\n"
 
 
+@pytest.mark.parametrize("workflow", [COMPLIANCE, UPDATE])
+def test_policy_workflows_default_to_main(workflow: Path) -> None:
+    text = workflow.read_text(encoding="utf-8")
+    match = re.search(r"(?m)^      tooling_ref:\n((?: {8}[^\n]*\n)+)", text)
+    assert match is not None
+    assert re.search(r"(?m)^        default: main$", match.group(1))
+
+
 def test_compliance_workflow_is_read_only() -> None:
     text = COMPLIANCE.read_text(encoding="utf-8")
 
@@ -134,3 +142,4 @@ def test_policy_update_schedule_calls_updater() -> None:
     assert "uses: hyperspy/.github/.github/workflows/update-ai-policy.yml@" in text
     assert "contents: write" in text
     assert "pull-requests: write" in text
+    assert "tooling_ref: main" in text
