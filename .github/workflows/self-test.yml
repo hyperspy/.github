@@ -46,9 +46,21 @@ jobs:
       - name: PR trailer scan
         if: github.event_name == 'pull_request'
         run: python scripts/ci-check-ai-trailers.py "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
-      - name: hook proof (bad - must reject)
+      - name: Verify hook from a consumer repository
+        shell: bash
         run: |
-          printf 'x\n\nCo-authored-by: Claude <noreply@anthropic.com>\n' > /tmp/bad && if pre-commit try-repo . check-ai-co-author --hook-stage commit-msg --commit-msg-filename /tmp/bad; then echo 'hook did not reject AI co-author' >&2; exit 1; fi
-      - name: hook proof (ok - must accept)
-        run: |
-          printf 'x\n\nAssisted-by: Claude:claude-opus\n' > /tmp/ok && pre-commit try-repo . check-ai-co-author --hook-stage commit-msg --commit-msg-filename /tmp/ok
+          set -euo pipefail
+          temp_dir="$(mktemp -d)"
+          trap 'rm -rf "$temp_dir"' EXIT
+          git init -q "$temp_dir/consumer"
+          git -C "$temp_dir/consumer" -c user.name=Test -c user.email=test@example.org commit -q --allow-empty -m base
+          printf 'x\n\nAssisted-by: Claude:claude-opus\n' > "$temp_dir/good"
+          printf 'x\n\nCo-authored-by: Claude <noreply@anthropic.com>\n' > "$temp_dir/bad"
+          cd "$temp_dir/consumer"
+          pre-commit try-repo "$GITHUB_WORKSPACE" check-ai-co-author --hook-stage commit-msg --commit-msg-filename "$temp_dir/good"
+          if output=$(pre-commit try-repo "$GITHUB_WORKSPACE" check-ai-co-author --hook-stage commit-msg --commit-msg-filename "$temp_dir/bad" 2>&1); then
+            echo 'hook did not reject AI co-author' >&2
+            exit 1
+          fi
+          printf '%s\n' "$output"
+          grep -F 'ERROR: Prohibited Co-authored-by trailers found:' <<< "$output"
