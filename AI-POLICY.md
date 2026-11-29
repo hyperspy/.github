@@ -33,6 +33,8 @@ disagree, this file wins.
 - `scripts/check-agents-policy.py` checks and can refresh the pinned block below.
 - Reusable workflow `.github/workflows/compliance.yml` with jobs `ai-trailers`, `changelog`
   and `agents-policy`.
+- Reusable workflow `.github/workflows/update-ai-policy.yml` opens pull requests to refresh
+  the pinned block.
 - Adoption instructions: see [README.md](README.md).
 
 ## Pinned block for AGENTS.md

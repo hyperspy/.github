@@ -5,10 +5,10 @@
 The organisation-level shared infrastructure for the HyperSpy GitHub
 organisation: reusable workflows, composite actions, default community files
 (`PULL_REQUEST_TEMPLATE.md`, `CONTRIBUTING.md`) and the shared AI policy and
-compliance tooling (`AI-POLICY.md`, `scripts/`, the `compliance.yml` and
-`self-test.yml` workflows). Adopting repositories point at this repository
-to receive the policy, the commit-msg hook and the CI compliance check
-without copying any scripts.
+compliance tooling (`AI-POLICY.md`, `scripts/`, the `compliance.yml`,
+`update-ai-policy.yml`, and `self-test.yml` workflows). Adopting repositories
+point at this repository to receive the policy, the commit-msg hook and the
+CI compliance check without copying any scripts.
 
 ## Key Files
 
@@ -16,8 +16,9 @@ without copying any scripts.
 | --- | --- |
 | `AI-POLICY.md` | Normative HyperSpy AI policy. Contains the pinned block embedded verbatim in every consumer's `AGENTS.md`. |
 | `.pre-commit-hooks.yaml` | Public hook manifest for `check-ai-co-author` (commit-msg stage). |
-| `.github/workflows/compliance.yml` | Reusable workflow. Jobs: `ai-trailers`, `changelog`, `agents-policy`, and opt-in `ai-policy-update`. |
-| `.github/workflows/update-ai-policy-schedule.yml` | Daily caller that enables policy updates in `compliance.yml`. |
+| `.github/workflows/compliance.yml` | Read-only reusable workflow. Jobs: `ai-trailers`, `changelog`, and `agents-policy`. |
+| `.github/workflows/update-ai-policy.yml` | Reusable workflow that refreshes the policy pin and opens a pull request. |
+| `.github/workflows/update-ai-policy-schedule.yml` | Daily caller for `update-ai-policy.yml`. |
 | `.github/workflows/self-test.yml` | Internal CI: pytest + ruff, plus synthetic hook and script smoke tests against a scratch repo. |
 | `scripts/*.py` | Stdlib-only enforcement scripts (commit-msg hook, CI trailer scan, changelog-fragment check, agents-policy pin checker, shared AI-pattern module). |
 | `tests/` | pytest coverage for every script. |

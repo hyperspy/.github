@@ -1,4 +1,5 @@
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -10,6 +11,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 COMPLIANCE = REPO_ROOT / ".github" / "workflows" / "compliance.yml"
+UPDATE = REPO_ROOT / ".github" / "workflows" / "update-ai-policy.yml"
 SCHEDULE = REPO_ROOT / ".github" / "workflows" / "update-ai-policy-schedule.yml"
 POLICY_SCRIPT = REPO_ROOT / "scripts" / "check-agents-policy.py"
 
@@ -26,7 +28,7 @@ def refresh_step(tmp_path):
     shutil.copyfile(POLICY_SCRIPT, tooling / "scripts" / POLICY_SCRIPT.name)
     shutil.copyfile(REPO_ROOT / "AI-POLICY.md", tooling / "AI-POLICY.md")
 
-    workflow = COMPLIANCE.read_text(encoding="utf-8")
+    workflow = UPDATE.read_text(encoding="utf-8")
     step = workflow.split("      - name: Refresh the pinned policy block\n", 1)[1]
     step = step.split("\n      - name:", 1)[0]
     command = textwrap.dedent(step.split("        run: |\n", 1)[1])
@@ -101,25 +103,34 @@ def test_refresh_step_rejects_an_unsuccessful_fix(tmp_path, refresh_step):
     assert target.read_text(encoding="utf-8") == "# Existing instructions\n"
 
 
-def test_compliance_workflow_supports_policy_updates() -> None:
+def test_compliance_workflow_is_read_only() -> None:
     text = COMPLIANCE.read_text(encoding="utf-8")
 
     assert "workflow_call:" in text
-    assert "update_policy:" in text
-    assert "default: false" in text
-    assert "ai-policy-update:" in text
+    assert "permissions:\n  contents: read\n" in text
+    assert not re.search(r"(?m)^\s+[\w-]+:\s*write(?:\s|$)", text)
+    assert "update_policy" not in text
+    assert "peter-evans/create-pull-request" not in text
+    assert "if: ${{ inputs.check_changelog }}" in text
+    assert "if: ${{ inputs.check_agents_policy }}" in text
+
+
+def test_policy_update_workflow_uses_a_separate_write_job() -> None:
+    text = UPDATE.read_text(encoding="utf-8")
+
+    assert "workflow_call:" in text
+    assert "contents: write" in text
+    assert "pull-requests: write" in text
     assert "peter-evans/create-pull-request@v8" in text
-    assert "draft: false" in text
+    assert "add-paths: ${{ inputs.agents_file }}" in text
     assert "branch: ${{ inputs.policy_branch }}" in text
-    assert "if: ${{ !inputs.update_policy }}" in text
-    assert "if: ${{ !inputs.update_policy && inputs.check_changelog }}" in text
-    assert "if: ${{ !inputs.update_policy && inputs.check_agents_policy }}" in text
-    assert not (COMPLIANCE.parent / "update-ai-policy.yml").exists()
+    assert "draft: false" in text
 
 
-def test_policy_update_schedule_calls_compliance() -> None:
+def test_policy_update_schedule_calls_updater() -> None:
     text = SCHEDULE.read_text(encoding="utf-8")
 
     assert 'cron: "17 3 * * *"' in text
-    assert "uses: hyperspy/.github/.github/workflows/compliance.yml@" in text
-    assert "update_policy: true" in text
+    assert "uses: hyperspy/.github/.github/workflows/update-ai-policy.yml@" in text
+    assert "contents: write" in text
+    assert "pull-requests: write" in text

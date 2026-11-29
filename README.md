@@ -49,9 +49,10 @@ four-step process described below.
 - `.pre-commit-hooks.yaml` - the manifest that publishes the
   `check-ai-co-author` hook to consumers that add this
   repository to their `repos:` list.
-- `.github/workflows/compliance.yml` - reusable workflow for compliance checks
-  and opt-in AI-policy updates. Normal jobs are `ai-trailers`, `changelog`,
-  and `agents-policy`; `ai-policy-update` runs only when explicitly enabled.
+- `.github/workflows/compliance.yml` - read-only reusable workflow with the
+  `ai-trailers`, `changelog`, and `agents-policy` checks.
+- `.github/workflows/update-ai-policy.yml` - separate reusable workflow that
+  updates the policy pin and opens or updates a pull request.
 - `.github/workflows/update-ai-policy-schedule.yml` - daily caller for this
   repository's policy updates.
 - `.github/workflows/self-test.yml` - runs the test suite and smoke checks for
@@ -114,6 +115,8 @@ on:
   pull_request:
   push:
     branches-ignore: ['dependabot/**', 'pre-commit-ci-update-config']
+permissions:
+  contents: read
 jobs:
   compliance:
     uses: hyperspy/.github/.github/workflows/compliance.yml@v1.0.0
@@ -147,22 +150,23 @@ concurrency:
   cancel-in-progress: false
 jobs:
   update-policy:
-    uses: hyperspy/.github/.github/workflows/compliance.yml@v1.0.0
+    uses: hyperspy/.github/.github/workflows/update-ai-policy.yml@v1.0.0
     with:
-      update_policy: true
       tooling_ref: v1.0.0
 ```
 
-The existing `compliance.yml` reusable workflow is kept as the only
-implementation workflow. The schedule caller passes `update_policy: true` to
-enable the opt-in policy-update job and grants write permissions only to that
-job chain. Normal pull-request and push callers remain read-only.
+The scheduled caller invokes the separate `update-ai-policy.yml` workflow and
+grants write permissions to that job chain. The compliance workflow needs
+only read access. If your scheduled caller previously invoked `compliance.yml`
+with `update_policy: true`, switch its `uses:` reference to
+`update-ai-policy.yml` and remove that input.
 
 The policy update uses a fixed `ai-policy-update` branch and opens or updates
 a ready-to-review pull request containing only `AGENTS.md` changes. It does
 not commit directly to the default branch. The target `AGENTS.md` must already
-exist. Both callers should use the same `tooling_repo` and `tooling_ref`, so
-the normal policy check validates against the version used by the updater.
+exist. Both callers should use the same `tooling_repo`, `tooling_ref`, and
+`agents_file`, so the normal policy check validates the version and target
+used by the updater.
 With a fixed tag, the schedule checks against that tag until you update the
 refs; it does not automatically follow changes on `main`.
 
@@ -191,9 +195,10 @@ push violations as warnings.
 
 ## Workflow inputs
 
-The shared `compliance.yml` workflow accepts the following inputs.
+### `compliance.yml`
+
 `tooling_repo` and `tooling_ref` select the checkout containing the shared
-scripts and policy; the other inputs control the checks and policy update.
+scripts and policy; the other inputs control the compliance checks.
 
 | Input                | Type    | Default            | Description |
 | -------------------- | ------- | ------------------ | ----------- |
@@ -205,7 +210,14 @@ scripts and policy; the other inputs control the checks and policy update.
 | `check_changelog`    | boolean | `true`             | Run the `changelog` job. |
 | `check_agents_policy`| boolean | `true`             | Run the `agents-policy` job. |
 | `agents_file`        | string  | `AGENTS.md`        | Root `AGENTS.md` that must carry the pinned policy block. |
-| `update_policy`      | boolean | `false`            | Run only the policy-update job instead of normal compliance jobs. |
+
+### `update-ai-policy.yml`
+
+The policy-update workflow accepts the same `tooling_repo`, `tooling_ref`, and
+`agents_file` inputs and defaults as the compliance workflow, plus:
+
+| Input                | Type    | Default            | Description |
+| -------------------- | ------- | ------------------ | ----------- |
 | `policy_branch`      | string  | `ai-policy-update` | Fixed branch used for policy update pull requests. |
 | `policy_pr_title`    | string  | `Update pinned AI policy block` | Title for the policy update pull request. |
 
@@ -224,9 +236,10 @@ jobs:
       tooling_ref: <branch-on-fork>
 ```
 
-Apply the same override to the scheduled caller when testing policy updates.
-Point the pre-commit `repo:` at the fork and pin `rev:` to a full commit SHA
-from that branch; bump the SHA when testing a newer commit.
+When testing policy updates, point the scheduled caller's `uses:` to the
+fork's `update-ai-policy.yml` at the same branch, and apply the same tooling
+inputs. Point the pre-commit `repo:` at the fork and pin `rev:` to a full
+commit SHA from that branch; bump the SHA when testing a newer commit.
 
 ## Versioning
 
