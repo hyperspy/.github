@@ -126,6 +126,15 @@ jobs:
           activate-environment: "test"
           conda-remove-defaults: "true"
 
+      - name: Pin Windows OpenBLAS
+        if: ${{ runner.os == 'Windows' && inputs.USE_CONDA && contains(inputs.ADDITIONAL_PACKAGES, 'libblas=*=*openblas') }}
+        run: |
+          # OpenBLAS 0.3.34 can crash on Windows AMD Zen 4/5 runners.
+          # https://github.com/conda-forge/openblas-feedstock/issues/196
+          # https://github.com/OpenMathLib/OpenBLAS/pull/6014
+          # Remove the pin once a conda-forge build includes the upstream fix.
+          conda config --env --add pinned_packages 'libopenblas=0.3.33'
+
       - name: Install pip
         run: |
           conda install pip
