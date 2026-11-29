@@ -19,3 +19,4 @@ jobs:
     uses: hyperspy/.github/.github/workflows/compliance.yml@main
     with:
       update_policy: true
+      tooling_ref: main
