@@ -73,3 +73,19 @@ jobs:
           fi
           printf '%s\n' "$output"
           grep -F 'ERROR: Prohibited Co-authored-by trailers found:' <<< "$output"
+      - name: Version-check synthetic negative proof
+        run: |
+          set -euo pipefail
+          pip install six==1.16.0
+          if python "$GITHUB_WORKSPACE/scripts/ci-check-package-versions.py" \
+              --manager pip --extensions six --extension-version release \
+              --hyperspy-version RnM --rosettasciio-version dev \
+              --summary-file "$RUNNER_TEMP/summary.md"; then
+            echo 'version check did not reject stale six==1.16.0' >&2
+            exit 1
+          fi
+          python "$GITHUB_WORKSPACE/scripts/ci-check-package-versions.py" \
+            --manager pip --extensions six --extension-version release \
+            --hyperspy-version RnM --rosettasciio-version dev \
+            --exceptions six \
+            --summary-file "$RUNNER_TEMP/summary.md"

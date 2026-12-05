@@ -90,6 +90,14 @@ on:
         description: 'Whether to create a GitHub issue from pytest logs on failure. Needs issue write permissions.'
         default: false
         type: boolean
+      VERSION_CHECK:
+        description: 'Fail when a "release" package resolved to an older version than the latest available on its install channel (conda-forge/PyPI). Writes the version table to the step summary either way.'
+        default: true
+        type: boolean
+      VERSION_CHECK_EXCEPTIONS:
+        description: 'Packages excluded from the strict version check (reported in the summary only). Space-separated.'
+        default: ''
+        type: string
 
 jobs:
   integration_test:
@@ -383,8 +391,30 @@ jobs:
         run: |
           conda list
 
+      - name: Checkout shared CI scripts
+        uses: actions/checkout@v7
+        with:
+          repository: hyperspy/.github
+          ref: main
+          path: .hyperspy-github
+
+      - name: Smoke check installed package versions
+        id: smoke_check
+        if: ${{ inputs.VERSION_CHECK }}
+        timeout-minutes: 10
+        run: |
+          python .hyperspy-github/scripts/ci-check-package-versions.py \
+            --manager "${{ inputs.USE_CONDA == true && 'conda' || 'pip' }}" \
+            --extensions "${{ inputs.EXTENSIONS }}" \
+            --extension-version "${{ inputs.EXTENSION_VERSION }}" \
+            --hyperspy-version "${{ inputs.HYPERSPY_VERSION }}" \
+            --rosettasciio-version "${{ inputs.ROSETTASCIIO_VERSION }}" \
+            --local-package "${{ env.REPOSITORY_NAME }}" \
+            --exceptions "${{ inputs.VERSION_CHECK_EXCEPTIONS }}" \
+            --summary-file "$GITHUB_STEP_SUMMARY"
+
       - name: Run HyperSpy Test Suite
-        if: ${{ always() }}
+        if: ${{ always() && steps.smoke_check.outcome != 'failure' }}
         working-directory: ${{ runner.temp }}
         id: hyperspy_tests
         run: |
@@ -407,7 +437,7 @@ jobs:
           assignees: "ericpre,jlaehne,CSSFrancis"
 
       - name: Run RosettaSciIO Test Suite
-        if: ${{ always() }}
+        if: ${{ always() && steps.smoke_check.outcome != 'failure' }}
         working-directory: ${{ runner.temp }}
         id: rosettasciio_tests
         run: |
@@ -428,7 +458,7 @@ jobs:
           assignees: "ericpre,jlaehne,CSSFrancis"
 
       - name: Run LumiSpy Test Suite
-        if: ${{ always() && contains(inputs.EXTENSIONS, 'lumispy') || env.REPOSITORY_NAME == 'lumispy' }}
+        if: ${{ always() && steps.smoke_check.outcome != 'failure' && (contains(inputs.EXTENSIONS, 'lumispy') || env.REPOSITORY_NAME == 'lumispy') }}
         working-directory: ${{ runner.temp }}
         id: lumispy_tests
         run: |
@@ -448,7 +478,7 @@ jobs:
           assignees: "jlaehne"
 
       - name: Run hyperspy_gui_ipywidgets Test Suite
-        if: ${{ always() && contains(inputs.EXTENSIONS, 'hyperspy-gui-ipywidgets') || env.REPOSITORY_NAME == 'hyperspy_gui_ipywidgets' }}
+        if: ${{ always() && steps.smoke_check.outcome != 'failure' && (contains(inputs.EXTENSIONS, 'hyperspy-gui-ipywidgets') || env.REPOSITORY_NAME == 'hyperspy_gui_ipywidgets') }}
         working-directory: ${{ runner.temp }}
         id: hyperspy_gui_ipywidgets_tests
         run: |
@@ -468,7 +498,7 @@ jobs:
           assignees: "ericpre,jlaehne,CSSFrancis"
 
       - name: Run hyperspy_gui_traitsui Test Suite
-        if: ${{ always() && contains(inputs.EXTENSIONS, 'hyperspy-gui-traitsui') || env.REPOSITORY_NAME == 'hyperspy_gui_traitsui' }}
+        if: ${{ always() && steps.smoke_check.outcome != 'failure' && (contains(inputs.EXTENSIONS, 'hyperspy-gui-traitsui') || env.REPOSITORY_NAME == 'hyperspy_gui_traitsui') }}
         working-directory: ${{ runner.temp }}
         id: hyperspy_gui_traitsui_tests
         run: |
@@ -487,7 +517,7 @@ jobs:
           assignees: "ericpre,jlaehne,CSSFrancis"
 
       - name: Run Pyxem Test Suite
-        if: ${{ always() && contains(inputs.EXTENSIONS, 'pyxem') || env.REPOSITORY_NAME == 'pyxem' }}
+        if: ${{ always() && steps.smoke_check.outcome != 'failure' && (contains(inputs.EXTENSIONS, 'pyxem') || env.REPOSITORY_NAME == 'pyxem') }}
         working-directory: ${{ runner.temp }}
         id: pyxem_tests
         run: |
@@ -510,7 +540,7 @@ jobs:
           assignees: "CSSFrancis"
 
       - name: Run holospy Test Suite
-        if: ${{ always() && contains(inputs.EXTENSIONS, 'holospy') || env.REPOSITORY_NAME == 'holospy' }}
+        if: ${{ always() && steps.smoke_check.outcome != 'failure' && (contains(inputs.EXTENSIONS, 'holospy') || env.REPOSITORY_NAME == 'holospy') }}
         working-directory: ${{ runner.temp }}
         id: holospy_tests
         run: |
@@ -529,7 +559,7 @@ jobs:
           assignees: "ericpre,jlaehne,CSSFrancis"
 
       - name: Run exSpy Test Suite
-        if: ${{ always() && contains(inputs.EXTENSIONS, 'exspy') || env.REPOSITORY_NAME == 'exspy' }}
+        if: ${{ always() && steps.smoke_check.outcome != 'failure' && (contains(inputs.EXTENSIONS, 'exspy') || env.REPOSITORY_NAME == 'exspy') }}
         working-directory: ${{ runner.temp }}
         id: exspy_tests
         run: |
@@ -549,7 +579,7 @@ jobs:
           assignees: "ericpre,jlaehne,CSSFrancis"
 
       - name: Run kikuchipy Test Suite
-        if: ${{ always() && contains(inputs.EXTENSIONS, 'kikuchipy') || env.REPOSITORY_NAME == 'kikuchipy' }}
+        if: ${{ always() && steps.smoke_check.outcome != 'failure' && (contains(inputs.EXTENSIONS, 'kikuchipy') || env.REPOSITORY_NAME == 'kikuchipy') }}
         working-directory: ${{ runner.temp }}
         id: kikuchipy_tests
         run: |
@@ -568,7 +598,7 @@ jobs:
           assignees: "hakonanes"
 
       - name: Run etspy Test Suite
-        if: ${{ always() && contains(inputs.EXTENSIONS, 'etspy') || env.REPOSITORY_NAME == 'etspy' }}
+        if: ${{ always() && steps.smoke_check.outcome != 'failure' && (contains(inputs.EXTENSIONS, 'etspy') || env.REPOSITORY_NAME == 'etspy') }}
         working-directory: ${{ runner.temp }}
         id: etspy_tests
         run: |
@@ -589,7 +619,7 @@ jobs:
       - name: Run atomap Test Suite
         # Skip atomap tests with dependencies_dev
         # https://github.com/hyperspy/hyperspy-extensions-list/issues/104
-        if: ${{ always() && contains(inputs.EXTENSIONS, 'atomap') && inputs.DEPENDENCIES_DEV == '' || env.REPOSITORY_NAME == 'atomap' }}
+        if: ${{ always() && steps.smoke_check.outcome != 'failure' && (contains(inputs.EXTENSIONS, 'atomap') && inputs.DEPENDENCIES_DEV == '' || env.REPOSITORY_NAME == 'atomap') }}
         working-directory: ${{ runner.temp }}
         id: atomap_tests
         run: |
