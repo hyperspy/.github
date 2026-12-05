@@ -40,7 +40,7 @@ jobs:
           repository: ${{ inputs.tooling_repo }}
           ref: ${{ inputs.tooling_ref }}
           path: .hyperspy-github
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Refresh the pinned policy block

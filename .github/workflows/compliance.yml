@@ -50,7 +50,7 @@ jobs:
           repository: ${{ inputs.tooling_repo }}
           ref: ${{ inputs.tooling_ref }}
           path: .hyperspy-github
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Resolve commit range
@@ -93,7 +93,7 @@ jobs:
           repository: ${{ inputs.tooling_repo }}
           ref: ${{ inputs.tooling_ref }}
           path: .hyperspy-github
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Check for changelog entry on source changes
@@ -122,7 +122,7 @@ jobs:
           repository: ${{ inputs.tooling_repo }}
           ref: ${{ inputs.tooling_ref }}
           path: .hyperspy-github
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Verify the pinned HyperSpy AI policy block

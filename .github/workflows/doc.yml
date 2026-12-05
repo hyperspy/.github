@@ -126,14 +126,14 @@ jobs:
           sudo apt-get install libxcb-xinerama0
           sudo apt-get install xvfb
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         name: Install Python
         with:
           python-version: '3.12'
 
       - name: Setup Ollama
         if: ${{ inputs.SETUP_OLLAMA }}
-        uses: ai-action/setup-ollama@4576d865148f824d2ba3a2a122ea26154fdbeb39
+        uses: ai-action/setup-ollama@4d24ba3341d7b8e6ed2f80aa4ee53be6ee8e29fc
 
       - name: Install library
         if: ${{ inputs.install_dependencies_only != true }}
