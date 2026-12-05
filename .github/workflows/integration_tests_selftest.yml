@@ -1,0 +1,44 @@
+name: Integration tests self-test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/integration_tests.yml
+      - .github/workflows/integration_tests_selftest.yml
+      - scripts/ci-check-package-versions.py
+  pull_request:
+    paths:
+      - .github/workflows/integration_tests.yml
+      - .github/workflows/integration_tests_selftest.yml
+      - scripts/ci-check-package-versions.py
+
+permissions:
+  contents: read
+
+jobs:
+  integration_tests_selftest:
+    name: Fast-path call of integration_tests.yml (ubuntu-latest, pip)
+    # Exercise the shared reusable workflow end-to-end with the fastest
+    # possible call, so changes to it are validated in this repository's
+    # CI before consumers land them via @main:
+    # - no extensions: skips the extension installs and their suites
+    #   (EXTENSION_VERSION "dev" keeps the empty install loop a no-op;
+    #   "release" would run pip install with no arguments and fail)
+    # - release hyperspy/rosettasciio: the two unconditional suites need
+    #   both packages installed to collect
+    # - --collect-only: suites collect instead of running (no test data)
+    uses: ./.github/workflows/integration_tests.yml
+    with:
+      EXTENSIONS: ''
+      EXTENSION_VERSION: 'dev'
+      HYPERSPY_VERSION: 'release'
+      ROSETTASCIIO_VERSION: 'release'
+      INSTALL_SOURCE_FROM_REPOSITORY: false
+      USE_CONDA: false
+      CACHE_POOCH: ''
+      RSCIIO_CACHE_POOCH_LABEL: ''
+      PYTEST_ARGS: '--collect-only'
+      VERSION_CHECK: true
+      REPORT_FAILURE_AS_ISSUE: false

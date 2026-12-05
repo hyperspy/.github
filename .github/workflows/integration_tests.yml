@@ -373,7 +373,9 @@ jobs:
           echo "RSCIIO_CACHE_POOCH_LABEL=main" >> $GITHUB_ENV
 
       - uses: ssciwr/pooch-cache@v1
-        if: ${{ env.REPOSITORY_NAME != 'rosettasciio' }}
+        # empty RSCIIO_CACHE_POOCH_LABEL: no download job ran to populate the
+        # cache, so there is nothing to restore (used by the self-test call)
+        if: ${{ env.REPOSITORY_NAME != 'rosettasciio' && inputs.RSCIIO_CACHE_POOCH_LABEL != '' }}
         with:
           # to restore the RosettaSciIO test data cache
           # Needs download_rsciio_test_data.yml reusable workflow to be run before for the cache to be available
@@ -381,7 +383,7 @@ jobs:
           fail-on-cache-miss: true
 
       - name: Set RSCIIO_TEST_DATA_SOURCE environment variable
-        if: ${{ env.REPOSITORY_NAME != 'rosettasciio' }}
+        if: ${{ env.REPOSITORY_NAME != 'rosettasciio' && inputs.RSCIIO_CACHE_POOCH_LABEL != '' }}
         run: |
           # Get the value `RSCIIO_TEST_DATA_SOURCE` from the pooch cache path
           # RosettaSciIO will copy the test data from this path to the local test data folder when running the tests
@@ -395,7 +397,9 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: hyperspy/.github
-          ref: main
+          # when this repository exercises its own workflow, check out the
+          # commit under test instead of main
+          ref: ${{ github.repository == 'hyperspy/.github' && github.sha || 'main' }}
           path: .hyperspy-github
 
       - name: Smoke check installed package versions
