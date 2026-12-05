@@ -413,6 +413,36 @@ jobs:
             --exceptions "${{ inputs.VERSION_CHECK_EXCEPTIONS }}" \
             --summary-file "$GITHUB_STEP_SUMMARY"
 
+      - name: Report smoke-check failure as GitHub Issue
+        if: |
+          failure()
+          && inputs.REPORT_FAILURE_AS_ISSUE
+          && github.repository == 'hyperspy/hyperspy-extensions-list'
+          && steps.smoke_check.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          body_file="$RUNNER_TEMP/version-smoke-issue-body.md"
+          {
+            echo "The post-install version smoke check failed on ${{ runner.os }} (label: ${{ inputs.LABEL }}):"
+            echo "a package under test resolved to a stale, missing or broken version"
+            echo "(or the availability oracle was unreachable - re-run the job before digging deeper)."
+            echo
+            echo "[Workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})"
+            echo
+            if [ -f "$GITHUB_STEP_SUMMARY" ]; then
+              cat "$GITHUB_STEP_SUMMARY"
+            else
+              echo "The version table is unavailable."
+            fi
+          } > "$body_file"
+          gh issue create \
+            --repo "${{ github.repository }}" \
+            --title "⚠️ Version smoke check failed ⚠️" \
+            --body-file "$body_file" \
+            --assignee "ericpre" \
+            --label "CI"
+
       - name: Run HyperSpy Test Suite
         if: ${{ always() && steps.smoke_check.outcome != 'failure' }}
         working-directory: ${{ runner.temp }}
