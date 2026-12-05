@@ -87,6 +87,17 @@ def test_rsciio_cache_restore_skipped_without_label():
     assert "inputs.RSCIIO_CACHE_POOCH_LABEL != ''" in restores[0]["if"]
 
 
+def test_pooch_install_is_unconditional_and_caching_stays_gated():
+    steps = integration_steps()
+    install = next(s for s in steps if s.get("name") == "Install pooch")
+    # the always-run RosettaSciIO suite imports pooch at collection time
+    # (rsciio.tests.registry), so pooch must be installed for every caller
+    assert "if" not in install
+    for name in ("Get pooch cache paths", "Cache pooch data"):
+        step = next(s for s in steps if s.get("name") == name)
+        assert "inputs.CACHE_POOCH != ''" in step.get("if", "")
+
+
 def test_local_callers_pass_known_inputs():
     inputs = workflow_call_inputs()
     callers = local_callers()

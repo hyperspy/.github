@@ -331,7 +331,10 @@ jobs:
           pip install -e .${{ inputs.PIP_EXTRAS }}
 
       - name: Install pooch
-        if: ${{ inputs.CACHE_POOCH != '' }}
+        # unconditional: the RosettaSciIO test suite (run by every caller)
+        # imports pooch at collection time via rsciio.tests.registry, so pooch
+        # must be importable even when no pooch cache is requested
+        # (CACHE_POOCH empty) - the cache steps below stay gated
         run: |
           if [[ "${{ inputs.USE_CONDA }}" == "true" ]]; then
             conda install pooch
