@@ -109,6 +109,19 @@ def test_local_callers_pass_known_inputs():
                 assert isinstance(value, bool), f"{name}: {key} must be a boolean"
 
 
+def test_selftest_caches_rsciio_test_data():
+    caller = load_workflow(WORKFLOWS / SELFTEST)
+    download = caller["jobs"]["download_rsciio_test_data"]
+    assert download["uses"] == "./.github/workflows/download_rsciio_test_data.yml"
+    assert download["with"]["VERSION"] == "release"
+    job = caller["jobs"]["integration_tests_selftest"]
+    assert "download_rsciio_test_data" in job["needs"]
+    assert (
+        job["with"]["RSCIIO_CACHE_POOCH_LABEL"]
+        == "${{ needs.download_rsciio_test_data.outputs.VERSION }}"
+    )
+
+
 def test_selftest_caller_uses_the_fast_path():
     with_ = local_callers()[SELFTEST]["with"]
     assert with_["EXTENSIONS"] == ""
@@ -117,7 +130,9 @@ def test_selftest_caller_uses_the_fast_path():
     assert with_["ROSETTASCIIO_VERSION"] == "release"
     assert with_["INSTALL_SOURCE_FROM_REPOSITORY"] is False
     assert with_["USE_CONDA"] is False
-    assert with_["RSCIIO_CACHE_POOCH_LABEL"] == ""
+    assert with_["RSCIIO_CACHE_POOCH_LABEL"] == (
+        "${{ needs.download_rsciio_test_data.outputs.VERSION }}"
+    )
     assert with_["PYTEST_ARGS"] == "--collect-only"
     assert with_["VERSION_CHECK"] is True
     assert with_["REPORT_FAILURE_AS_ISSUE"] is False

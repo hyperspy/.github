@@ -7,17 +7,28 @@ on:
     paths:
       - .github/workflows/integration_tests.yml
       - .github/workflows/integration_tests_selftest.yml
+      - .github/workflows/download_rsciio_test_data.yml
       - scripts/ci-check-package-versions.py
   pull_request:
     paths:
       - .github/workflows/integration_tests.yml
       - .github/workflows/integration_tests_selftest.yml
+      - .github/workflows/download_rsciio_test_data.yml
       - scripts/ci-check-package-versions.py
 
 permissions:
   contents: read
 
 jobs:
+  download_rsciio_test_data:
+    name: Download & cache RosettaSciIO test data (release)
+    # Same download job the consumer workflows run, so the self-test
+    # exercises the cache save/restore path of integration_tests.yml
+    # (its pooch-cache restore uses fail-on-cache-miss: true)
+    uses: ./.github/workflows/download_rsciio_test_data.yml
+    with:
+      VERSION: release
+
   integration_tests_selftest:
     name: Fast-path call of integration_tests.yml (ubuntu-latest, pip)
     # Exercise the shared reusable workflow end-to-end with the fastest
@@ -28,7 +39,12 @@ jobs:
     #   "release" would run pip install with no arguments and fail)
     # - release hyperspy/rosettasciio: the two unconditional suites need
     #   both packages installed to collect
-    # - --collect-only: suites collect instead of running (no test data)
+    # - RosettaSciIO test data: downloaded and cached first, then
+    #   restored by the reusable workflow exactly as consumer callers
+    #   wire it (needs output -> RSCIIO_CACHE_POOCH_LABEL)
+    # - --collect-only: suites collect instead of running, keeping the
+    #   job fast; drop it to run the two suites for real
+    needs: [download_rsciio_test_data]
     uses: ./.github/workflows/integration_tests.yml
     with:
       EXTENSIONS: ''
@@ -38,7 +54,7 @@ jobs:
       INSTALL_SOURCE_FROM_REPOSITORY: false
       USE_CONDA: false
       CACHE_POOCH: ''
-      RSCIIO_CACHE_POOCH_LABEL: ''
+      RSCIIO_CACHE_POOCH_LABEL: ${{ needs.download_rsciio_test_data.outputs.VERSION }}
       PYTEST_ARGS: '--collect-only'
       VERSION_CHECK: true
       REPORT_FAILURE_AS_ISSUE: false
