@@ -1,0 +1,8 @@
+{
+  "info": {
+    "name": "exspy",
+    "version": "0.4.0",
+    "summary": "EELS, EDS and SIMS analysis with the HyperSpy framework",
+    "requires_python": ">=3.11"
+  }
+}
