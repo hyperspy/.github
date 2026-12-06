@@ -32,8 +32,8 @@ def integration_steps() -> list[dict]:
     return steps
 
 
-def local_callers() -> dict[str, dict]:
-    callers = {}
+def local_callers() -> dict[str, list[dict]]:
+    callers: dict[str, list[dict]] = {}
     for path in sorted(WORKFLOWS.glob("*.yml")):
         if path.name == REUSABLE:
             continue
@@ -43,7 +43,7 @@ def local_callers() -> dict[str, dict]:
                 isinstance(job, dict)
                 and job.get("uses") == f"./.github/workflows/{REUSABLE}"
             ):
-                callers[path.name] = job
+                callers.setdefault(path.name, []).append(job)
     return callers
 
 
@@ -101,12 +101,13 @@ def test_pooch_install_is_unconditional_and_caching_stays_gated():
 def test_local_callers_pass_known_inputs():
     inputs = workflow_call_inputs()
     callers = local_callers()
-    assert SELFTEST in callers
-    for name, job in callers.items():
-        for key, value in (job.get("with") or {}).items():
-            assert key in inputs, f"{name}: unknown input {key}"
-            if inputs[key].get("type") == "boolean":
-                assert isinstance(value, bool), f"{name}: {key} must be a boolean"
+    assert callers[SELFTEST], "the self-test must call the reusable workflow"
+    for name, jobs in callers.items():
+        for job in jobs:
+            for key, value in (job.get("with") or {}).items():
+                assert key in inputs, f"{name}: unknown input {key}"
+                if inputs[key].get("type") == "boolean":
+                    assert isinstance(value, bool), f"{name}: {key} must be a boolean"
 
 
 def test_selftest_caches_rsciio_test_data():
@@ -123,7 +124,9 @@ def test_selftest_caches_rsciio_test_data():
 
 
 def test_selftest_caller_uses_the_fast_path():
-    with_ = local_callers()[SELFTEST]["with"]
+    jobs = local_callers()[SELFTEST]
+    job = next(job for job in jobs if str(job.get("name", "")).startswith("Fast-path"))
+    with_ = job["with"]
     assert with_["EXTENSIONS"] == ""
     assert with_["EXTENSION_VERSION"] == "dev"
     assert with_["HYPERSPY_VERSION"] == "release"
@@ -136,3 +139,39 @@ def test_selftest_caller_uses_the_fast_path():
     assert with_["PYTEST_ARGS"] == "--collect-only"
     assert with_["VERSION_CHECK"] is True
     assert with_["REPORT_FAILURE_AS_ISSUE"] is False
+
+
+def test_issue_body_reads_the_stable_summary_file():
+    steps = integration_steps()
+    smoke = next(s for s in steps if s.get("id") == "smoke_check")
+    # $GITHUB_STEP_SUMMARY is a per-step file: the smoke step also writes
+    # its table to a stable runner file, which is the copy the issue body
+    # can read (hyperspy/.github#47 - the first auto-issue was empty)
+    assert smoke["run"].count("--summary-file") >= 2
+    assert '"$GITHUB_STEP_SUMMARY"' in smoke["run"]
+    assert '"$RUNNER_TEMP/version-smoke-summary.md"' in smoke["run"]
+    report = next(
+        s
+        for s in steps
+        if s.get("name") == "Report smoke-check failure as GitHub Issue"
+    )
+    assert '"$RUNNER_TEMP/version-smoke-summary.md"' in report["run"]
+    assert '"$GITHUB_STEP_SUMMARY"' not in report["run"]
+
+
+def test_selftest_has_a_windows_conda_leg():
+    caller = load_workflow(WORKFLOWS / SELFTEST)
+    job = caller["jobs"]["integration_tests_selftest_conda"]
+    assert job["with"]["USE_CONDA"] is True
+    assert job["with"]["PLATFORM"] == "windows-latest"
+    assert job["with"]["EXTENSIONS"] == ""
+    assert job["with"]["EXTENSION_VERSION"] == "dev"
+    assert job["with"]["HYPERSPY_VERSION"] == "release"
+    assert job["with"]["ROSETTASCIIO_VERSION"] == "release"
+    assert "download_rsciio_test_data" in job["needs"]
+    assert (
+        job["with"]["RSCIIO_CACHE_POOCH_LABEL"]
+        == "${{ needs.download_rsciio_test_data.outputs.VERSION }}"
+    )
+    assert job["with"]["VERSION_CHECK"] is True
+    assert job["with"]["REPORT_FAILURE_AS_ISSUE"] is False

@@ -408,7 +408,7 @@ jobs:
       - name: Smoke check installed package versions
         id: smoke_check
         if: ${{ inputs.VERSION_CHECK }}
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: |
           python .hyperspy-github/scripts/ci-check-package-versions.py \
             --manager "${{ inputs.USE_CONDA == true && 'conda' || 'pip' }}" \
@@ -418,7 +418,8 @@ jobs:
             --rosettasciio-version "${{ inputs.ROSETTASCIIO_VERSION }}" \
             --local-package "${{ env.REPOSITORY_NAME }}" \
             --exceptions "${{ inputs.VERSION_CHECK_EXCEPTIONS }}" \
-            --summary-file "$GITHUB_STEP_SUMMARY"
+            --summary-file "$GITHUB_STEP_SUMMARY" \
+            --summary-file "$RUNNER_TEMP/version-smoke-summary.md"
 
       - name: Report smoke-check failure as GitHub Issue
         if: |
@@ -437,8 +438,10 @@ jobs:
             echo
             echo "[Workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})"
             echo
-            if [ -f "$GITHUB_STEP_SUMMARY" ]; then
-              cat "$GITHUB_STEP_SUMMARY"
+            # $GITHUB_STEP_SUMMARY is a per-step file: the smoke step writes
+            # its table to a stable runner file so the issue body can read it
+            if [ -f "$RUNNER_TEMP/version-smoke-summary.md" ]; then
+              cat "$RUNNER_TEMP/version-smoke-summary.md"
             else
               echo "The version table is unavailable."
             fi

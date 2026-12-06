@@ -136,23 +136,120 @@ def test_latest_from_conda_entries_filters_subdir():
     assert mod.latest_from_conda_entries([]) is None
 
 
-def test_conda_latest(monkeypatch, conda_entries):
+def test_anaconda_channel_entries_parses_fixture(monkeypatch):
+    payload = json.loads((FIXTURES / "anaconda_exspy.json").read_text())
+    urls = []
+
+    def fake_http(url, timeout):
+        urls.append(url)
+        return payload, None
+
+    monkeypatch.setattr(mod, "_http_json", fake_http)
+    entries, reason = mod.anaconda_channel_entries("exspy")
+    assert reason is None
+    assert entries[0] == {"version": "0.1", "subdir": "noarch"}
+    assert entries[-1] == {"version": "0.4.0", "subdir": "noarch"}
+    assert urls == ["https://api.anaconda.org/package/conda-forge/exspy"]
+
+
+def test_anaconda_channel_entries_uses_channel_alias(monkeypatch):
+    urls = []
+
+    def fake_http(url, timeout):
+        urls.append(url)
+        return None, "URLError: down"
+
+    monkeypatch.setattr(mod, "_http_json", fake_http)
+    entries, reason = mod.anaconda_channel_entries("kikuchipy")
+    assert entries is None
+    assert "anaconda.org request failed" in reason
+    assert urls == ["https://api.anaconda.org/package/conda-forge/kikuchipy-base"]
+
+
+def test_conda_latest_prefers_the_api(monkeypatch):
+    payload = json.loads((FIXTURES / "anaconda_exspy.json").read_text())
+    monkeypatch.setattr(mod, "_http_json", lambda url, timeout: (payload, None))
+    calls = []
+
+    def search(name, timeout):
+        calls.append(name)
+        return [], None
+
+    monkeypatch.setattr(mod, "conda_search_entries", search)
+    assert mod.conda_latest("exspy") == ("0.4.0", None)
+    assert calls == []
+
+
+def test_conda_latest_falls_back_to_conda_search(monkeypatch, conda_entries):
     monkeypatch.setattr(
-        mod, "conda_search_entries", lambda name, timeout: conda_entries
+        mod, "_http_json", lambda url, timeout: (None, "URLError: down")
     )
-    assert mod.conda_latest("exspy") == "0.4.0"
-    monkeypatch.setattr(mod, "conda_search_entries", lambda name, timeout: None)
-    assert mod.conda_latest("exspy") is None
+    monkeypatch.setattr(
+        mod, "conda_search_entries", lambda name, timeout: (conda_entries, None)
+    )
+    assert mod.conda_latest("exspy") == ("0.4.0", None)
+
+
+def test_conda_latest_combines_failure_reasons(monkeypatch):
+    monkeypatch.setattr(
+        mod, "_http_json", lambda url, timeout: (None, "URLError: down")
+    )
+    monkeypatch.setattr(
+        mod,
+        "conda_search_entries",
+        lambda name, timeout: (None, "conda search timed out after 60s"),
+    )
+    latest, reason = mod.conda_latest("exspy")
+    assert latest is None
+    assert "anaconda.org" in reason
+    assert "conda search timed out after 60s" in reason
+
+
+def test_conda_latest_filters_platform_subdirs(monkeypatch):
+    payload = {
+        "files": [
+            {"version": "0.16.0", "attrs": {"subdir": "win-64"}},
+            {"version": "0.17.0", "attrs": {"subdir": "osx-arm64"}},
+            {"version": "0.15.1", "attrs": {"subdir": "linux-64"}},
+        ]
+    }
+    monkeypatch.setattr(mod, "_http_json", lambda url, timeout: (payload, None))
+    monkeypatch.setattr(mod, "conda_subdir", lambda: "linux-64")
+    assert mod.conda_latest("rosettasciio") == ("0.15.1", None)
+    monkeypatch.setattr(mod, "conda_subdir", lambda: "win-64")
+    assert mod.conda_latest("rosettasciio") == ("0.16.0", None)
+    monkeypatch.setattr(mod, "conda_subdir", lambda: "osx-arm64")
+    assert mod.conda_latest("rosettasciio") == ("0.17.0", None)
+    monkeypatch.setattr(mod, "conda_subdir", lambda: "linux-aarch64")
+    latest, reason = mod.conda_latest("rosettasciio")
+    assert latest is None
+    assert reason == "no conda-forge build of rosettasciio valid on linux-aarch64"
+
+
+def test_conda_search_entries_reports_timeout(monkeypatch):
+    def expired(command, **kwargs):
+        raise subprocess.TimeoutExpired(cmd="conda", timeout=60)
+
+    monkeypatch.setattr(mod.subprocess, "run", expired)
+    entries, reason = mod.conda_search_entries("exspy", timeout=60)
+    assert entries is None
+    assert reason == "conda search timed out after 60s"
 
 
 def test_pypi_latest(monkeypatch):
     payload = json.loads((FIXTURES / "pypi_exspy.json").read_text())
-    monkeypatch.setattr(mod, "_pypi_fetch", lambda name, timeout: payload)
-    assert mod.pypi_latest("exspy") == "0.4.0"
-    monkeypatch.setattr(mod, "_pypi_fetch", lambda name, timeout: {"info": {}})
-    assert mod.pypi_latest("exspy") is None
-    monkeypatch.setattr(mod, "_pypi_fetch", lambda name, timeout: None)
-    assert mod.pypi_latest("exspy") is None
+    monkeypatch.setattr(mod, "_http_json", lambda url, timeout: (payload, None))
+    assert mod.pypi_latest("exspy") == ("0.4.0", None)
+    monkeypatch.setattr(mod, "_http_json", lambda url, timeout: ({"info": {}}, None))
+    latest, reason = mod.pypi_latest("exspy")
+    assert latest is None
+    assert reason == "pypi.org payload carries no info.version"
+    monkeypatch.setattr(
+        mod, "_http_json", lambda url, timeout: (None, "URLError: down")
+    )
+    latest, reason = mod.pypi_latest("exspy")
+    assert latest is None
+    assert "pypi.org request failed" in reason
 
 
 def run_main(
@@ -170,12 +267,14 @@ def run_main(
     installed = installed or {}
     latest = latest or {}
     monkeypatch.setattr(mod, "installed_version", lambda name: installed.get(name))
-    monkeypatch.setattr(
-        mod, "conda_latest", lambda name, timeout=mod.DEFAULT_TIMEOUT: latest.get(name)
-    )
-    monkeypatch.setattr(
-        mod, "pypi_latest", lambda name, timeout=mod.DEFAULT_TIMEOUT: latest.get(name)
-    )
+
+    def stub_latest(name, timeout=mod.DEFAULT_TIMEOUT):
+        if name in latest:
+            return latest[name], None
+        return None, "stub oracle unreachable"
+
+    monkeypatch.setattr(mod, "conda_latest", stub_latest)
+    monkeypatch.setattr(mod, "pypi_latest", stub_latest)
     summary = tmp_path / "summary.md"
     base = [
         "--manager",
@@ -251,12 +350,15 @@ def test_matrix_strict_incomparable(monkeypatch, capsys, tmp_path):
 
 
 def test_matrix_oracle_unreachable(monkeypatch, capsys, tmp_path):
-    code, out, _summary = run_main(
+    code, out, summary = run_main(
         monkeypatch, capsys, tmp_path, installed={"exspy": "0.4.0"}
     )
     assert code == mod.EXIT_ERROR
     assert "::error title=exspy::" in out
     assert "could not determine" in out
+    # the oracle failure reason is surfaced in the annotation and the summary
+    assert "stub oracle unreachable" in out
+    assert "stub oracle unreachable" in summary
 
 
 def test_matrix_report_stale_warns(monkeypatch, capsys, tmp_path):
