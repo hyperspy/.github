@@ -201,8 +201,12 @@ def test_conda_latest_combines_failure_reasons(monkeypatch):
     )
     latest, reason = mod.conda_latest("exspy")
     assert latest is None
-    assert "anaconda.org" in reason
-    assert "conda search timed out after 60s" in reason
+    # exact match: a "anaconda.org" in <string> substring assert is flagged
+    # by py/incomplete-url-substring-sanitization (CodeQL)
+    assert reason == (
+        "anaconda.org: anaconda.org request failed: URLError: down;"
+        " conda search: conda search timed out after 60s"
+    )
 
 
 def test_conda_latest_filters_platform_subdirs(monkeypatch):
