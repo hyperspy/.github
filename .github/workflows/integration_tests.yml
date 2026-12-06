@@ -87,7 +87,7 @@ on:
         default: ''
         type: string
       REPORT_FAILURE_AS_ISSUE:
-        description: 'Whether to create a GitHub issue from pytest logs on failure. Needs issue write permissions.'
+        description: 'Whether to report failures as GitHub issues. On smoke-check failure, the version table is uploaded as an artifact for the caller report job (integration_tests_report.yml).'
         default: false
         type: boolean
       VERSION_CHECK:
@@ -421,37 +421,38 @@ jobs:
             --summary-file "$GITHUB_STEP_SUMMARY" \
             --summary-file "$RUNNER_TEMP/version-smoke-summary.md"
 
-      - name: Report smoke-check failure as GitHub Issue
-        if: |
-          failure()
-          && inputs.REPORT_FAILURE_AS_ISSUE
-          && github.repository == 'hyperspy/hyperspy-extensions-list'
-          && steps.smoke_check.outcome == 'failure'
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Set smoke-summary artifact name
+        # Artifacts are immutable: their names must be unique per run, so name
+        # this leg's summary after the caller's matrix leg. Artifact names only
+        # allow [A-Za-z0-9_-], and PLATFORM, PYTHON_VERSION and LABEL can carry
+        # dots, spaces, or be empty.
+        id: smoke_summary
+        if: ${{ failure() && inputs.REPORT_FAILURE_AS_ISSUE && steps.smoke_check.outcome == 'failure' }}
         run: |
-          body_file="$RUNNER_TEMP/version-smoke-issue-body.md"
-          {
-            echo "The post-install version smoke check failed on ${{ runner.os }} (label: ${{ inputs.LABEL }}):"
-            echo "a package under test resolved to a stale, missing or broken version"
-            echo "(or the availability oracle was unreachable - re-run the job before digging deeper)."
-            echo
-            echo "[Workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})"
-            echo
-            # $GITHUB_STEP_SUMMARY is a per-step file: the smoke step writes
-            # its table to a stable runner file so the issue body can read it
-            if [ -f "$RUNNER_TEMP/version-smoke-summary.md" ]; then
-              cat "$RUNNER_TEMP/version-smoke-summary.md"
-            else
-              echo "The version table is unavailable."
-            fi
-          } > "$body_file"
-          gh issue create \
-            --repo "${{ github.repository }}" \
-            --title "⚠️ Version smoke check failed ⚠️" \
-            --body-file "$body_file" \
-            --assignee "ericpre" \
-            --label "CI"
+          leg="$(
+            printf '%s-%s-%s-%s-%s-%s-%s' \
+              '${{ inputs.PLATFORM }}' \
+              '${{ inputs.PYTHON_VERSION }}' \
+              '${{ inputs.USE_CONDA == true && 'conda' || 'pip' }}' \
+              '${{ inputs.ROSETTASCIIO_VERSION }}' \
+              '${{ inputs.HYPERSPY_VERSION }}' \
+              '${{ inputs.EXTENSION_VERSION }}' \
+              '${{ inputs.LABEL }}' |
+              tr -c '[:alnum:]-' '-' | tr -s '-'
+          )"
+          echo "name=smoke-summary-${leg%-}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload smoke-summary artifact for the report job
+        # The smoke issue is filed by a separate report job of the caller
+        # (integration_tests_report.yml) once the whole matrix finished: one
+        # report per run instead of one per failing leg, and the version
+        # table outlives the matrix job.
+        if: ${{ failure() && inputs.REPORT_FAILURE_AS_ISSUE && steps.smoke_check.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.smoke_summary.outputs.name }}
+          path: ${{ runner.temp }}/version-smoke-summary.md
+          if-no-files-found: warn
 
       - name: Run HyperSpy Test Suite
         if: ${{ always() && steps.smoke_check.outcome != 'failure' }}

@@ -6,12 +6,14 @@ on:
     branches: [main]
     paths:
       - .github/workflows/integration_tests.yml
+      - .github/workflows/integration_tests_report.yml
       - .github/workflows/integration_tests_selftest.yml
       - .github/workflows/download_rsciio_test_data.yml
       - scripts/ci-check-package-versions.py
   pull_request:
     paths:
       - .github/workflows/integration_tests.yml
+      - .github/workflows/integration_tests_report.yml
       - .github/workflows/integration_tests_selftest.yml
       - .github/workflows/download_rsciio_test_data.yml
       - scripts/ci-check-package-versions.py
@@ -57,7 +59,7 @@ jobs:
       RSCIIO_CACHE_POOCH_LABEL: ${{ needs.download_rsciio_test_data.outputs.VERSION }}
       PYTEST_ARGS: '--collect-only'
       VERSION_CHECK: true
-      REPORT_FAILURE_AS_ISSUE: false
+      REPORT_FAILURE_AS_ISSUE: true
 
   integration_tests_selftest_conda:
     name: Conda call of integration_tests.yml (windows-latest)
@@ -78,4 +80,17 @@ jobs:
       RSCIIO_CACHE_POOCH_LABEL: ${{ needs.download_rsciio_test_data.outputs.VERSION }}
       PYTEST_ARGS: '--collect-only'
       VERSION_CHECK: true
-      REPORT_FAILURE_AS_ISSUE: false
+      REPORT_FAILURE_AS_ISSUE: true
+
+  integration_tests_report_selftest:
+    name: Report-job call of integration_tests_report.yml (ubuntu-latest)
+    # When a leg fails at the smoke check, file the incident in this
+    # repository with the same wiring the consumer callers use
+    # (hyperspy-extensions-list tests.yml), so the report workflow is
+    # validated here before consumers land it via @main.
+    needs: [integration_tests_selftest, integration_tests_selftest_conda]
+    if: ${{ always() && (needs.integration_tests_selftest.result == 'failure' || needs.integration_tests_selftest_conda.result == 'failure') }}
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/integration_tests_report.yml
