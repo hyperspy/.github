@@ -1,0 +1,62 @@
+{
+  "latest_version": "0.4.0",
+  "versions": [
+    "0.1",
+    "0.2",
+    "0.2.1",
+    "0.3",
+    "0.3.1",
+    "0.3.2",
+    "0.4.0"
+  ],
+  "files": [
+    {
+      "version": "0.1",
+      "attrs": {
+        "subdir": "noarch"
+      }
+    },
+    {
+      "version": "0.2",
+      "attrs": {
+        "subdir": "noarch"
+      }
+    },
+    {
+      "version": "0.2.1",
+      "attrs": {
+        "subdir": "noarch"
+      }
+    },
+    {
+      "version": "0.3",
+      "attrs": {
+        "subdir": "noarch"
+      }
+    },
+    {
+      "version": "0.3.1",
+      "attrs": {
+        "subdir": "noarch"
+      }
+    },
+    {
+      "version": "0.3.1",
+      "attrs": {
+        "subdir": "noarch"
+      }
+    },
+    {
+      "version": "0.3.2",
+      "attrs": {
+        "subdir": "noarch"
+      }
+    },
+    {
+      "version": "0.4.0",
+      "attrs": {
+        "subdir": "noarch"
+      }
+    }
+  ]
+}

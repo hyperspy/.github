@@ -1,0 +1,90 @@
+name: Report integration-test smoke-check failure
+
+on:
+  workflow_call:
+    inputs:
+      artifact_pattern:
+        description: 'Artifact name pattern matching the per-leg smoke summaries uploaded by integration_tests.yml.'
+        default: 'smoke-summary-*'
+        type: string
+      issue_title:
+        description: 'Title of the issue reporting smoke-check failures. Together with the label it is the upsert key: an open issue with this title and label is commented on, a new one is created only if none exists.'
+        default: '⚠️ Version smoke check failed ⚠️'
+        type: string
+      issue_label:
+        description: 'Label of the issue reporting smoke-check failures.'
+        default: 'CI'
+        type: string
+      assignees:
+        description: 'Comma-separated logins to assign when creating the issue.'
+        default: 'ericpre'
+        type: string
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  report:
+    name: Report smoke-check failure as GitHub Issue
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download the per-leg smoke summaries
+        # Downloading with a pattern extracts every artifact into its own
+        # directory named after the artifact (the caller's matrix leg).
+        # Zero matching artifacts (a suite-only failure, or a leg failing
+        # before writing its summary) is a clean success: the report step
+        # handles it below.
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ${{ inputs.artifact_pattern }}
+          path: version-smoke-summaries
+
+      - name: Upsert the smoke-check failure issue
+        run: |
+          set -euo pipefail
+          title='${{ inputs.issue_title }}'
+          label='${{ inputs.issue_label }}'
+          summaries=(version-smoke-summaries/*/version-smoke-summary.md)
+          if [ ! -e "${summaries[0]}" ]; then
+            echo "No smoke-summary artifact found: the run failed outside of the smoke check."
+            exit 0
+          fi
+          {
+            echo "The post-install version smoke check failed on one or more legs of this run:"
+            echo "a package under test resolved to a stale, missing or broken version"
+            echo "(or the availability oracle was unreachable - re-run the job before digging deeper)."
+            echo
+            echo "[Workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})"
+            echo
+            for summary in "${summaries[@]}"; do
+              leg="$(basename "$(dirname "$summary")")"
+              echo "## ${leg#smoke-summary-}"
+              echo
+              cat "$summary"
+              echo
+            done
+          } > "$RUNNER_TEMP/smoke-issue-body.md"
+          # The label has to exist before it can be used as a filter; create it
+          # idempotently (already-existing labels are left untouched).
+          gh label create "$label" --color 0E8A16 >/dev/null 2>&1 || true
+          issue="$(
+            gh issue list --state open --label "$label" --limit 200 --json number,title |
+              jq --arg title "$title" '[.[] | select(.title == $title) | .number] | min'
+          )"
+          if [ -n "$issue" ] && [ "$issue" != "null" ]; then
+            echo "Commenting on the existing open issue #$issue."
+            gh issue comment "$issue" --body-file "$RUNNER_TEMP/smoke-issue-body.md"
+          else
+            echo "No open issue with this title: creating one."
+            gh issue create \
+              --title "$title" \
+              --body-file "$RUNNER_TEMP/smoke-issue-body.md" \
+              --assignee '${{ inputs.assignees }}' \
+              --label "$label"
+          fi

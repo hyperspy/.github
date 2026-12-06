@@ -20,7 +20,7 @@ CI compliance check without copying any scripts.
 | `.github/workflows/update-ai-policy.yml` | Reusable workflow that refreshes the policy pin and opens a pull request. |
 | `.github/workflows/update-ai-policy-schedule.yml` | Daily caller for `update-ai-policy.yml`. |
 | `.github/workflows/self-test.yml` | Internal CI: pytest + ruff, plus synthetic hook and script smoke tests against a scratch repo. |
-| `.github/workflows/integration_tests_selftest.yml` | Calls `integration_tests.yml` end-to-end on this repo's own CI (fast path) so changes to the reusable workflow are validated before consumers land them via `@main`. |
+| `.github/workflows/integration_tests_selftest.yml` | Calls `integration_tests.yml` end-to-end on this repo's own CI (pip fast path plus a windows conda leg) so changes to the reusable workflow are validated before consumers land them via `@main`. |
 | `scripts/*.py` | Stdlib-only enforcement scripts (commit-msg hook, CI trailer scan, changelog-fragment check, agents-policy pin checker, shared AI-pattern module). |
 | `scripts/ci-check-package-versions.py` | Post-install gate of `integration_tests.yml`: fails a job whose "release" packages resolved to older versions than the channel latest (conda-forge/PyPI) and appends the version table to the step summary. |
 | `tests/` | pytest coverage for every script. |
