@@ -133,7 +133,7 @@ jobs:
 
       - name: Setup Ollama
         if: ${{ inputs.SETUP_OLLAMA }}
-        uses: ai-action/setup-ollama@4d24ba3341d7b8e6ed2f80aa4ee53be6ee8e29fc
+        uses: ai-action/setup-ollama@a765e74daaf7812ead9533c3b78bb3f513165d81
 
       - name: Install library
         if: ${{ inputs.install_dependencies_only != true }}
